@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Калькулятор доходности стратегии Владимир Фокейчев — Россия</title>
+<style>
+:root{
+  --panel:rgba(255,255,255,.06);
+  --panel-border:rgba(255,255,255,.09);
+  --text:#ffffff;
+  --muted:#94a3b8;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:linear-gradient(180deg,#020617 0%,#0f172a 100%);
+  color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+}
+.wrap{max-width:1340px;margin:0 auto;padding:24px}
+.badge{display:inline-block;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.08);color:#cbd5e1;font-size:14px;margin-bottom:16px}
+.hero{display:grid;grid-template-columns:1.25fr .75fr;gap:24px;align-items:end;margin-bottom:24px}
+h1{margin:0;font-size:44px;line-height:1.05}
+.subtitle{margin-top:16px;color:var(--muted);font-size:18px;line-height:1.6;max-width:860px}
+.box,.card,.info{background:var(--panel);border:1px solid var(--panel-border);border-radius:22px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.box{padding:24px}
+.result-label{color:var(--muted);font-size:14px;margin-bottom:8px}
+.result-value{font-size:32px;font-weight:700;line-height:1.2}
+.grid{display:grid;grid-template-columns:380px 1fr;gap:24px}
+.panel-title,.card-title{font-size:22px;font-weight:700;margin-bottom:18px}
+.field{margin-bottom:18px}
+label{display:block;font-size:14px;color:#e2e8f0;margin-bottom:8px}
+input,select{width:100%;padding:14px;border-radius:12px;border:1px solid #334155;background:#020617;color:#fff;font-size:16px;outline:none}
+.hint{margin-top:8px;color:var(--muted);font-size:12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:16px}
+.stat,.info{padding:20px}
+.stat-title{color:var(--muted);font-size:14px;margin-bottom:8px}
+.stat-value{font-size:28px;font-weight:700;line-height:1.2}
+.stat-hint{margin-top:8px;color:#64748b;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.card{padding:24px;margin-bottom:16px}
+.table-wrap{overflow:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:12px 10px;border-bottom:1px solid rgba(148,163,184,.14);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:#cbd5e1;font-weight:600;font-size:13px}
+td{color:#e2e8f0;font-size:14px}
+.bottom{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.canvas-wrap{width:100%;height:360px;border-radius:16px;overflow:hidden;background:rgba(2,6,23,.35)}
+canvas{width:100%;height:100%;display:block}
+.small{color:var(--muted);font-size:13px}
+.status{margin-top:10px;color:#cbd5e1;font-size:13px}
+@media (max-width:960px){
+  .hero,.grid{grid-template-columns:1fr;gap:16px}
+  h1{font-size:30px;line-height:1.15}
+  .subtitle{font-size:15px;margin-top:12px}
+  .result-value{font-size:24px}
+  .stats{grid-template-columns:1fr 1fr;gap:12px}
+  .bottom{grid-template-columns:1fr;gap:12px}
+  .box,.card{padding:18px}
+  .stat,.info{padding:16px}
+  .stat-value{font-size:22px}
+  .canvas-wrap{height:240px}
+}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <div>
+      <div class="badge">Российский рынок — стратегия автора Владимир Фокейчев</div>
+      <h1>Калькулятор доходности стратегии на российском рынке</h1>
+      <div class="subtitle">
+        Калькулятор использует исторические данные стратегии <b>«Стратегия Россия»</b> и сравнивает их с <b>Индексом МосБиржи</b>.
+        Можно выбрать стартовую сумму, ежемесячное пополнение и инвестиционный период, а ниже — увидеть ключевые метрики стратегии и сравнение с бенчмарком.
+      </div>
+    </div>
+    <div class="box">
+      <div class="result-label">Ключевой результат</div>
+      <div class="result-value" id="heroResult">—</div>
+      <div class="hint" id="heroSub">—</div>
+      <div class="status" id="loadStatus">Загрузка Excel…</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="box">
+      <div class="panel-title">Параметры калькулятора</div>
+
+      <div class="field">
+        <label>Модель</label>
+        <select id="seriesKey">
+          <option value="strategy">Стратегия Россия</option>
+          <option value="benchmark">Индекс МосБиржи</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>Стартовая сумма</label>
+        <input type="number" id="initial" value="1000000"/>
+        <div class="hint" id="initialHint"></div>
+      </div>
+
+      <div class="field">
+        <label>Ежемесячное пополнение</label>
+        <input type="number" id="contribution" value="0"/>
+        <div class="hint" id="contributionHint"></div>
+      </div>
+
+      <div class="field">
+        <label>Дата начала</label>
+        <input type="date" id="startDate"/>
+      </div>
+
+      <div class="field">
+        <label>Дата окончания</label>
+        <input type="date" id="endDate"/>
+      </div>
+
+      <div class="field">
+        <label>Безрисковая ставка для Sharpe, %</label>
+        <input type="number" id="rf" value="0" step="0.1"/>
+      </div>
+
+      <div class="small" id="datasetInfo"></div>
+      <div class="small" style="margin-top:10px">Чтобы обновить данные, просто замените файл <b>data/russia_strategy.xlsx</b> в репозитории.</div>
+    </div>
+
+    <div>
+      <div class="stats">
+        <div class="stat">
+          <div class="stat-title">Итоговый капитал</div>
+          <div class="stat-value" id="kpiFinal">—</div>
+          <div class="stat-hint">на конец периода</div>
+        </div>
+        <div class="stat">
+          <div class="stat-title">Чистая прибыль</div>
+          <div class="stat-value" id="kpiProfit">—</div>
+          <div class="stat-hint">после взносов</div>
+        </div>
+        <div class="stat">
+          <div class="stat-title">Доходность</div>
+          <div class="stat-value" id="kpiReturn">—</div>
+          <div class="stat-hint">total return</div>
+        </div>
+        <div class="stat">
+          <div class="stat-title">CAGR</div>
+          <div class="stat-value" id="kpiCagr">—</div>
+          <div class="stat-hint">годовая</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Описание</div>
+        <div class="table-wrap">
+          <table>
+            <tbody>
+              <tr><td><b>Автор стратегии</b></td><td style="text-align:left">Владимир Фокейчев</td></tr>
+              <tr><td><b>Рынок</b></td><td style="text-align:left">Российский рынок</td></tr>
+              <tr><td><b>Основная модель</b></td><td style="text-align:left">Стратегия Россия</td></tr>
+              <tr><td><b>Бенчмарк</b></td><td style="text-align:left">Индекс МосБиржи</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">График капитала по выбранной модели</div>
+        <div class="canvas-wrap"><canvas id="chart"></canvas></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Метрики выбранной модели на выбранном периоде</div>
+        <div class="table-wrap">
+          <table>
+            <tbody>
+              <tr><td>Годовая доходность (CAGR)</td><td id="mCagr">—</td></tr>
+              <tr><td>Годовая волатильность</td><td id="mVol">—</td></tr>
+              <tr><td>Максимальная просадка</td><td id="mMdd">—</td></tr>
+              <tr><td>Sharpe</td><td id="mSharpe">—</td></tr>
+              <tr><td>Calmar</td><td id="mCalmar">—</td></tr>
+              <tr><td>Win rate по месяцам</td><td id="mWin">—</td></tr>
+              <tr><td>Лучший месяц</td><td id="mBest">—</td></tr>
+              <tr><td>Худший месяц</td><td id="mWorst">—</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Сравнение за всю историю файла</div>
+        <div class="table-wrap">
+          <table id="comparisonTable">
+            <thead>
+              <tr>
+                <th>Метрика</th>
+                <th>Стратегия Россия</th>
+                <th>Индекс МосБиржи</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bottom">
+        <div class="info">
+          <div class="stat-title">Сумма взносов</div>
+          <div class="stat-value" id="infoContrib">—</div>
+          <div class="hint">Стартовый капитал + все ежемесячные пополнения.</div>
+        </div>
+        <div class="info">
+          <div class="stat-title">Период анализа</div>
+          <div class="stat-value" id="infoPeriod">—</div>
+          <div class="hint">Только фактические точки из модели.</div>
+        </div>
+        <div class="info">
+          <div class="stat-title">Количество наблюдений</div>
+          <div class="stat-value" id="infoObs">—</div>
+          <div class="hint">Количество периодов в выборке.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let DATA = [];
+const SERIES_MAP = {
+  strategy: { name: "Стратегия Россия", index: 1, color: "#60a5fa" },
+  benchmark: { name: "Индекс МосБиржи", index: 2, color: "#22c55e" }
+};
+
+const currency = new Intl.NumberFormat("ru-RU", {
+  style: "currency",
+  currency: "RUB",
+  maximumFractionDigits: 0
+});
+const pct = (v, digits=2) => `${(v*100).toFixed(digits)}%`;
+const money = (v) => currency.format(Number.isFinite(v) ? v : 0);
+
+const els = {
+  seriesKey: document.getElementById("seriesKey"),
+  initial: document.getElementById("initial"),
+  contribution: document.getElementById("contribution"),
+  startDate: document.getElementById("startDate"),
+  endDate: document.getElementById("endDate"),
+  rf: document.getElementById("rf"),
+  initialHint: document.getElementById("initialHint"),
+  contributionHint: document.getElementById("contributionHint"),
+  datasetInfo: document.getElementById("datasetInfo"),
+  heroResult: document.getElementById("heroResult"),
+  heroSub: document.getElementById("heroSub"),
+  kpiFinal: document.getElementById("kpiFinal"),
+  kpiProfit: document.getElementById("kpiProfit"),
+  kpiReturn: document.getElementById("kpiReturn"),
+  kpiCagr: document.getElementById("kpiCagr"),
+  mCagr: document.getElementById("mCagr"),
+  mVol: document.getElementById("mVol"),
+  mMdd: document.getElementById("mMdd"),
+  mSharpe: document.getElementById("mSharpe"),
+  mCalmar: document.getElementById("mCalmar"),
+  mWin: document.getElementById("mWin"),
+  mBest: document.getElementById("mBest"),
+  mWorst: document.getElementById("mWorst"),
+  infoContrib: document.getElementById("infoContrib"),
+  infoPeriod: document.getElementById("infoPeriod"),
+  infoObs: document.getElementById("infoObs"),
+  loadStatus: document.getElementById("loadStatus")
+};
+
+function excelDateToISO(excelDate) {
+  if (excelDate instanceof Date) return excelDate.toISOString().slice(0,10);
+  if (typeof excelDate === "number") {
+    const jsDate = new Date(Math.round((excelDate - 25569) * 86400 * 1000));
+    return jsDate.toISOString().slice(0,10);
+  }
+  const d = new Date(excelDate);
+  if (!isNaN(d.getTime())) return d.toISOString().slice(0,10);
+  return String(excelDate).slice(0,10);
+}
+
+async function loadExcel() {
+  els.loadStatus.textContent = "Загрузка Excel…";
+  const res = await fetch("/data/russia_strategy.xlsx");
+  const buffer = await res.arrayBuffer();
+  const workbook = XLSX.read(buffer, { type: "array" });
+  const sheet = workbook.Sheets[workbook.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true });
+
+  DATA = rows.slice(1)
+    .filter(r => r[0] != null && r[1] != null && r[2] != null)
+    .map(r => [excelDateToISO(r[0]), Number(r[1]), Number(r[2])]);
+
+  els.loadStatus.textContent = "Данные загружены из data/russia_strategy.xlsx";
+}
+
+function getSeries(key) {
+  const idx = SERIES_MAP[key].index;
+  return DATA.map(r => ({ date: r[0], level: r[idx] }));
+}
+function filterSeries(series, start, end) {
+  return series.filter(d => d.date >= start && d.date <= end);
+}
+function yearsBetween(start, end) {
+  return (new Date(end) - new Date(start)) / (365.25 * 24 * 3600 * 1000);
+}
+function monthlyReturns(series) {
+  const monthLast = new Map();
+  for (const row of series) monthLast.set(row.date.slice(0,7), row.level);
+  const keys = [...monthLast.keys()].sort();
+  const out = [];
+  for (let i = 1; i < keys.length; i++) {
+    const prev = monthLast.get(keys[i-1]);
+    const curr = monthLast.get(keys[i]);
+    out.push({ month: keys[i], ret: curr / prev - 1 });
+  }
+  return out;
+}
+function maxDrawdown(series) {
+  let peak = -Infinity, maxDd = 0;
+  for (const row of series) {
+    peak = Math.max(peak, row.level);
+    const dd = row.level / peak - 1;
+    maxDd = Math.min(maxDd, dd);
+  }
+  return maxDd;
+}
+function calcMetrics(series, rfAnnualPct=0) {
+  if (series.length < 3) return null;
+
+  const totalReturn = series[series.length - 1].level / series[0].level - 1;
+  const yrs = Math.max(yearsBetween(series[0].date, series[series.length - 1].date), 1 / 12);
+  const cagr = Math.pow(series[series.length - 1].level / series[0].level, 1 / yrs) - 1;
+
+  const mretsObj = monthlyReturns(series);
+  const rets = mretsObj.map(x => x.ret);
+
+  const mean = rets.reduce((a, b) => a + b, 0) / Math.max(rets.length, 1);
+  const variance = rets.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / Math.max(rets.length - 1, 1);
+
+  const vol = Math.sqrt(variance) * Math.sqrt(12);
+  const mdd = maxDrawdown(series);
+
+  const rf = rfAnnualPct / 100;
+  const sharpe = vol === 0 ? 0 : (cagr - rf) / vol;
+  const calmar = Math.abs(mdd) < 1e-9 ? 0 : cagr / Math.abs(mdd);
+
+  const positiveMonths = mretsObj.filter(x => x.ret > 0).length;
+  const winRate = mretsObj.length ? positiveMonths / mretsObj.length : 0;
+  const best = mretsObj.length ? mretsObj.reduce((a, b) => (a.ret > b.ret ? a : b)) : null;
+  const worst = mretsObj.length ? mretsObj.reduce((a, b) => (a.ret < b.ret ? a : b)) : null;
+
+  return {
+    totalReturn,
+    cagr,
+    vol,
+    mdd,
+    sharpe,
+    calmar,
+    winRate,
+    best,
+    worst,
+    observations: series.length
+  };
+}
+function simulateInvestment(series, initial, monthlyContribution) {
+  if (!series.length) return null;
+  let units = initial / series[0].level;
+  let totalContrib = initial;
+  let lastMonth = series[0].date.slice(0,7);
+  const points = [{ date: series[0].date, value: initial }];
+  for (let i = 1; i < series.length; i++) {
+    const currentMonth = series[i].date.slice(0,7);
+    if (currentMonth !== lastMonth && monthlyContribution > 0) {
+      units += monthlyContribution / series[i].level;
+      totalContrib += monthlyContribution;
+      lastMonth = currentMonth;
+    }
+    points.push({ date: series[i].date, value: units * series[i].level });
+  }
+  const finalValue = points[points.length-1].value;
+  return {
+    points,
+    totalContrib,
+    finalValue,
+    profit: finalValue - totalContrib,
+    totalReturnOnContrib: totalContrib === 0 ? 0 : finalValue / totalContrib - 1
+  };
+}
+function drawChart(points, colorHex) {
+  const canvas = document.getElementById("chart");
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  const width = Math.max(300, Math.round(rect.width));
+  const height = Math.max(220, Math.round(rect.height));
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+
+  const pad = {l: 52, r: 18, t: 18, b: 30};
+  const innerW = width - pad.l - pad.r;
+  const innerH = height - pad.t - pad.b;
+  const vals = points.map(p => p.value);
+  const minV = Math.min(...vals);
+  const maxV = Math.max(...vals);
+  const low = minV * 0.98;
+  const high = maxV * 1.02;
+  const x = i => pad.l + (i / Math.max(points.length-1,1)) * innerW;
+  const y = v => pad.t + innerH - ((v - low) / Math.max(high-low, 1e-9)) * innerH;
+
+  ctx.strokeStyle = "rgba(148,163,184,.18)";
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "11px Arial";
+  for (let p=0; p<=4; p++) {
+    const val = low + (high-low) * (p/4);
+    const yy = y(val);
+    ctx.setLineDash([4,4]);
+    ctx.beginPath(); ctx.moveTo(pad.l, yy); ctx.lineTo(width-pad.r, yy); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillText(Math.round(val).toLocaleString("ru-RU"), 6, yy+4);
+  }
+
+  ctx.beginPath();
+  points.forEach((pt, i) => { const xx=x(i), yy=y(pt.value); if(i===0) ctx.moveTo(xx,yy); else ctx.lineTo(xx,yy); });
+  ctx.lineTo(x(points.length-1), height-pad.b);
+  ctx.lineTo(x(0), height-pad.b);
+  ctx.closePath();
+
+  const grad = ctx.createLinearGradient(0, pad.t, 0, height-pad.b);
+  const rgba = colorHex === "#22c55e" ? "rgba(34,197,94,0.24)" : "rgba(96,165,250,0.24)";
+  grad.addColorStop(0, rgba);
+  grad.addColorStop(1, "rgba(96,165,250,0.03)");
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.beginPath();
+  points.forEach((pt, i) => { const xx=x(i), yy=y(pt.value); if(i===0) ctx.moveTo(xx,yy); else ctx.lineTo(xx,yy); });
+  ctx.strokeStyle = colorHex;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.fillStyle = "#94a3b8";
+  const step = Math.max(1, Math.ceil((points.length-1)/6));
+  for (let i=0; i<points.length; i+=step) {
+    const xx = x(i);
+    const label = points[i].date.slice(0,7);
+    ctx.fillText(label, xx-18, height-8);
+  }
+}
+function renderComparison() {
+  const tbody = document.querySelector("#comparisonTable tbody");
+  const s = calcMetrics(getSeries("strategy"), +els.rf.value || 0);
+  const b = calcMetrics(getSeries("benchmark"), +els.rf.value || 0);
+  const rows = [
+    ["Total return", pct(s.totalReturn), pct(b.totalReturn)],
+    ["CAGR", pct(s.cagr), pct(b.cagr)],
+    ["Volatility", pct(s.vol), pct(b.vol)],
+    ["Max drawdown", pct(s.mdd), pct(b.mdd)],
+    ["Sharpe", s.sharpe.toFixed(2), b.sharpe.toFixed(2)],
+    ["Calmar", s.calmar.toFixed(2), b.calmar.toFixed(2)],
+    ["Win rate", pct(s.winRate), pct(b.winRate)],
+    ["Best month", s.best ? `${s.best.month} (${pct(s.best.ret)})` : "—", b.best ? `${b.best.month} (${pct(b.best.ret)})` : "—"],
+    ["Worst month", s.worst ? `${s.worst.month} (${pct(s.worst.ret)})` : "—", b.worst ? `${b.worst.month} (${pct(b.worst.ret)})` : "—"]
+  ];
+  tbody.innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
+}
+function recalc() {
+  if (!DATA.length) return;
+  els.initialHint.textContent = money(+els.initial.value || 0);
+  els.contributionHint.textContent = money(+els.contribution.value || 0);
+  const key = els.seriesKey.value;
+  const all = getSeries(key);
+  const start = els.startDate.value;
+  const end = els.endDate.value;
+  const filtered = filterSeries(all, start, end);
+  if (filtered.length < 3) return;
+  const metrics = calcMetrics(filtered, +els.rf.value || 0);
+  const sim = simulateInvestment(filtered, +els.initial.value || 0, +els.contribution.value || 0);
+
+  els.heroResult.textContent = money(sim.finalValue);
+  els.heroSub.textContent = `${SERIES_MAP[key].name} · ${filtered[0].date} → ${filtered[filtered.length-1].date}`;
+  els.kpiFinal.textContent = money(sim.finalValue);
+  els.kpiProfit.textContent = money(sim.profit);
+  els.kpiReturn.textContent = pct(sim.totalReturnOnContrib);
+  els.kpiCagr.textContent = pct(metrics.cagr);
+  els.mCagr.textContent = pct(metrics.cagr);
+  els.mVol.textContent = pct(metrics.vol);
+  els.mMdd.textContent = pct(metrics.mdd);
+  els.mSharpe.textContent = metrics.sharpe.toFixed(2);
+  els.mCalmar.textContent = metrics.calmar.toFixed(2);
+  els.mWin.textContent = pct(metrics.winRate);
+  els.mBest.textContent = metrics.best ? `${metrics.best.month} (${pct(metrics.best.ret)})` : "—";
+  els.mWorst.textContent = metrics.worst ? `${metrics.worst.month} (${pct(metrics.worst.ret)})` : "—";
+  els.infoContrib.textContent = money(sim.totalContrib);
+  els.infoPeriod.textContent = `${filtered[0].date} → ${filtered[filtered.length-1].date}`;
+  els.infoObs.textContent = metrics.observations.toLocaleString("ru-RU");
+  drawChart(sim.points, SERIES_MAP[key].color);
+  renderComparison();
+}
+async function init() {
+  try {
+    await loadExcel();
+    const minDate = DATA[0][0];
+    const maxDate = DATA[DATA.length-1][0];
+    els.startDate.min = minDate;
+    els.startDate.max = maxDate;
+    els.endDate.min = minDate;
+    els.endDate.max = maxDate;
+    els.startDate.value = minDate;
+    els.endDate.value = maxDate;
+    els.datasetInfo.textContent = `История в файле: ${minDate} → ${maxDate} · ${DATA.length.toLocaleString("ru-RU")} точек.`;
+
+    ["seriesKey","initial","contribution","startDate","endDate","rf"].forEach(id => {
+      document.getElementById(id).addEventListener("input", recalc);
+      document.getElementById(id).addEventListener("change", recalc);
+    });
+    window.addEventListener("resize", recalc);
+    recalc();
+  } catch (err) {
+    els.loadStatus.textContent = "Не удалось загрузить Excel";
+    console.error(err);
+  }
+}
+init();
+</script>
+</body>
+</html>
